@@ -12,16 +12,19 @@ the other, tilted well off true, with a stray foam blob that escaped.
 
 ## How it works
 
-`main.py` uses only Pillow. The scene is composed from parametric shapes —
-Catmull-Rom blobs for the owl's body and wings, bezier ribbons for the milk
-stream and steam, and a parametric heart whose left lobe is inflated while
-the right one gives up — rendered at 3x supersampling and downscaled to a
-clean 1024x1024 PNG.
+`main.ts` uses only the Node.js standard library (`node:fs`, `node:path`,
+`node:zlib`) — no packages, no network, no external files or fonts. The
+scene is composed from parametric shapes — Catmull-Rom blobs for the owl's
+body and wings, bezier ribbons for the milk stream and steam, and a
+parametric heart whose left lobe is inflated while the right one gives
+up — rasterized by a small hand-written scanline renderer at 2x
+supersampling, downscaled, and encoded as a clean 1024x1024 PNG by a
+built-in PNG encoder.
 
 ## Run
 
 ```sh
-python3 main.py
+node main.ts
 ```
 
 Writes `entry.png` to `$MAKEFUN_OUTPUT_DIR` (default `/output`).
