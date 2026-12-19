@@ -340,16 +340,22 @@ function softShadow(cx, cy, rx, ry, alpha, blur) {
   }
 }
 
-// Parametric heart; crooked>0 inflates the left lobe, shrinks the right.
+// Parametric heart; crooked>0 inflates the left lobe and shrinks the
+// right one smoothly (tanh blend, no kink at the notch), deepens the
+// notch so both lobes read at a glance, and bends the tip toward the
+// small side -- a heart that is unmistakably a heart, just lopsided.
 function heartPoints(cx, cy, size, crooked = 0, tilt = 0, squash = 1) {
   const raw = [];
-  for (let i = 0; i < 160; i++) {
-    const t = 2 * Math.PI * i / 160;
+  for (let i = 0; i < 200; i++) {
+    const t = 2 * Math.PI * i / 200;
     let x = 16 * Math.sin(t) ** 3;
     let y = 13 * Math.cos(t) - 5 * Math.cos(2 * t)
       - 2 * Math.cos(3 * t) - Math.cos(4 * t);
-    if (x < 0) { x *= 1 + crooked; y *= 1 + crooked * 0.35; }
-    else { x *= 1 - crooked * 0.72; y *= 1 - crooked * 0.30; }
+    if (y > 0) y -= 3.2 * Math.exp(-((x / 3.2) ** 2));  // deeper notch
+    const th = Math.tanh(x / 6);
+    x *= 1 - crooked * 0.62 * th;
+    if (y > 0) y *= 1 - crooked * 0.20 * th;
+    x += 2.0 * Math.max(0, -y) / 17;                    // tip bends over
     raw.push([cx + x * size / 16, cy - y * size / 16 * squash]);
   }
   return tilt ? rotate(raw, cx, cy, tilt) : raw;
@@ -392,8 +398,8 @@ function drawBackground() {
   roundedRect(742, 84, 972, 330, 16, rgba([74, 66, 60]), rgba([150, 104, 66]), 10);
   const chalk = [[140, 150], [182, 118], [224, 158], [266, 96], [300, 132]];
   for (const [yy, ln] of chalk) {
-    roundedRect(776, yy, 776 + ln, yy + 13, 6, [245, 238, 220, 60]);
-    fillEllipse(948, yy - 2, 962, yy + 12, [245, 238, 220, 100]);
+    roundedRect(776, yy, 776 + ln, yy + 13, 6, [245, 238, 220, 38]);
+    fillEllipse(948, yy - 2, 962, yy + 12, [245, 238, 220, 62]);
   }
   fillEllipse(820, 102, 850, 126, [245, 220, 180, 162]);
 
@@ -423,10 +429,14 @@ function drawOwl() {
     blob([base, [tip[0] - 20, tip[1] - 26], tip, [tip[0] + 26, tip[1] + 4]], rgba(OWL_D));
   }
 
-  // body: one round sleepy loaf, leaning a touch toward the mug
-  blob([[452, 196], [590, 232], [664, 360], [668, 540], [612, 712],
-    [492, 792], [352, 792], [238, 706], [196, 536], [212, 362],
-    [292, 238]], rgba(OWL));
+  // body: one round sleepy loaf, leaning a touch toward the mug,
+  // over a slightly larger dark copy that crisps the silhouette
+  const bodyPts = [[452, 196], [590, 232], [664, 360], [668, 540],
+    [612, 712], [492, 792], [352, 792], [238, 706], [196, 536],
+    [212, 362], [292, 238]];
+  blob(bodyPts.map(([x, y]) => [452 + (x - 452) * 1.016,
+    500 + (y - 500) * 1.013]), [OWL_DD[0], OWL_DD[1], OWL_DD[2], 150]);
+  blob(bodyPts, rgba(OWL));
   // warm rim light on the window side, shaded far side
   blob([[292, 238], [212, 362], [196, 536], [238, 706], [300, 770],
     [262, 560], [268, 380], [330, 262]], [196, 138, 92, 110]);
@@ -496,8 +506,8 @@ function drawOwl() {
   for (const cx of [330, 578]) glow(cx, 478, 38, BLUSH, 88);
 
   // floating sleepy Zzz, drawn as strokes, shrinking as they drift up
-  for (const [cx, cy, s, a] of [[222, 322, 27, 235], [178, 258, 20, 190],
-    [146, 208, 14, 140]]) {
+  for (const [cx, cy, s, a] of [[298, 168, 24, 240], [252, 120, 17, 200],
+    [218, 86, 12, 155]]) {
     line([[cx - s, cy - s], [cx + s, cy - s], [cx - s, cy + s],
       [cx + s, cy + s]], [110, 84, 120, a], Math.max(5, Math.floor(s / 4)));
   }
@@ -526,13 +536,30 @@ function drawOwl() {
   line([[398, 730], [516, 730]], rgba(APRON_D), 6);
   poly(heartPoints(458, 762, 26, 0.55, 18, 1.0), rgba(TERRA));
 
-  // left wing resting on the counter, feathers splayed sleepily
-  blob([[268, 580], [206, 668], [196, 772], [252, 812], [322, 780],
-    [330, 664]], rgba([128, 80, 48]));
+  // left wing resting on the counter: a teardrop of layered feathers
+  // with fanned tips, not a dark slab
+  for (const [tx, ty, ang] of [[216, 790, -18], [258, 802, 2],
+    [300, 790, 22]]) {
+    const feather = [[tx - 21, ty - 66], [tx + 21, ty - 66],
+      [tx + 13, ty - 6], [tx, ty + 10], [tx - 13, ty - 6]];
+    poly(rotate(smoothClosed(feather), tx, ty - 30, ang), rgba(OWL_D));
+  }
+  blob([[282, 572], [222, 646], [204, 740], [248, 792], [316, 772],
+    [336, 656]], rgba([140, 90, 54]));
+  blob([[282, 572], [238, 634], [224, 716], [248, 772], [272, 700],
+    [292, 612]], [176, 120, 76, 120]);               // lit leading edge
+  // scalloped feather rows
+  for (const [ry, x0, x1] of [[648, 238, 322], [700, 228, 326],
+    [750, 238, 318]]) {
+    for (let x = x0; x < x1; x += 30) {
+      arc(x, ry - 16, x + 34, ry + 20, 15, 165,
+        [OWL_DD[0], OWL_DD[1], OWL_DD[2], 78], 5);
+    }
+  }
   for (let i = 0; i < 3; i++) {
-    line(bezier([238 + i * 30, 700], [232 + i * 30, 748],
-      [240 + i * 30, 782], [254 + i * 30, 800]),
-      [OWL_DD[0], OWL_DD[1], OWL_DD[2], 160], 6);
+    line(bezier([244 + i * 30, 706], [238 + i * 30, 748],
+      [246 + i * 30, 780], [258 + i * 30, 796]),
+      [OWL_DD[0], OWL_DD[1], OWL_DD[2], 130], 5);
   }
   // (feet hidden behind the counter)
 }
@@ -546,16 +573,16 @@ function drawMugAndPour() {
 
   // mug body: big terracotta ceramic, foreground right
   blob([[500, 668], [952, 668], [934, 856], [866, 934], [588, 934],
-    [518, 856]], rgba(TERRA));
+    [518, 856]], rgba(TERRA), [TERRA_D[0], TERRA_D[1], TERRA_D[2], 170], 5);
   blob([[500, 668], [600, 668], [592, 934], [588, 934], [518, 856]],
     [224, 142, 98, 120]);                       // lit side
   blob([[850, 668], [952, 668], [934, 856], [866, 934], [812, 934],
     [838, 800]], [150, 72, 44, 110]);           // shaded side
   // slim cream stripe + a small sleepy crescent-and-star motif
   poly([[518, 852], [934, 852], [924, 894], [528, 894]], rgba([250, 236, 212]));
-  fillEllipse(684, 730, 780, 826, rgba([250, 226, 178]));
-  fillEllipse(712, 718, 800, 806, rgba(TERRA));
-  for (const [sx, sy, sr] of [[792, 758, 13], [820, 796, 9]]) {
+  fillEllipse(688, 748, 776, 836, rgba([250, 226, 178]));
+  fillEllipse(714, 738, 796, 820, rgba(TERRA));
+  for (const [sx, sy, sr] of [[794, 774, 13], [822, 810, 9]]) {
     const star = [];
     for (let i = 0; i < 8; i++) {
       const a = Math.PI * i / 4;
@@ -568,43 +595,63 @@ function drawMugAndPour() {
   arc(884, 706, 1010, 866, -78, 86, rgba(TERRA_D), 34);
   arc(884, 706, 1010, 866, -78, 86, rgba(TERRA), 22);
 
-  // latte surface
-  fillEllipse(500, 592, 952, 744, rgba(LATTE_D));
-  fillEllipse(516, 600, 936, 736, rgba(LATTE));
-  fillEllipse(560, 612, 892, 724, rgba([196, 138, 80]));
+  // latte surface: a deep ellipse so the whole heart sits inside it
+  fillEllipse(496, 584, 956, 752, rgba(LATTE_D));
+  fillEllipse(512, 594, 940, 742, rgba(LATTE));
+  fillEllipse(556, 606, 896, 730, rgba([196, 138, 80]));
+  strokePath(arcPoints(496, 584, 956, 752, 0, 360), 6, rgba(LATTE_D), true);
   // crema swirls
-  arc(560, 608, 900, 730, 160, 320, [214, 162, 100, 150], 9);
-  arc(610, 620, 850, 720, 20, 170, [214, 162, 100, 150], 9);
+  arc(556, 604, 900, 734, 160, 320, [214, 162, 100, 140], 9);
+  arc(612, 618, 852, 724, 20, 170, [214, 162, 100, 140], 9);
 
-  // THE crooked heart: huge, lopsided, tilted -- the gag
-  poly(heartPoints(692, 676, 92, 0.50, 19, 0.64), rgba(FOAM), rgba([146, 90, 44]), 5);
-  poly(heartPoints(692, 676, 66, 0.50, 19, 0.64), rgba([255, 238, 208]));
-  poly(heartPoints(686, 678, 40, 0.50, 19, 0.64), rgba([240, 205, 160]));
+  // THE crooked heart -- the gag: one big foam heart, left lobe far
+  // bigger than the right, tilted 22 degrees, deep notch, firm caramel
+  // outline, entirely inside the latte surface
+  poly(heartPoints(688, 676, 88, 0.50, 21, 0.72), rgba(FOAM),
+    rgba([140, 84, 40]), 7);
+  // thin caramel contour inside echoes the heart shape (latte-art layers)
+  strokePath(heartPoints(688, 676, 65, 0.50, 21, 0.72), 4,
+    [196, 138, 78, 150], true);
+  // soft highlight sweeping the big lobe
+  line(bezier([606, 652], [616, 624], [644, 610], [670, 618]),
+    [255, 255, 250, 190], 9);
   // a stray foam blob that escaped, plus drips trailing off
-  blob([[872, 700], [906, 688], [920, 706], [896, 722], [874, 716]], rgba(FOAM));
-  for (const [cx, cy, r] of [[858, 716, 9], [884, 726, 6], [610, 706, 8], [586, 716, 5]]) {
+  blob([[866, 688], [898, 676], [912, 694], [888, 710], [868, 704]], rgba(FOAM));
+  for (const [cx, cy, r] of [[850, 706, 9], [876, 716, 6], [596, 712, 8], [574, 720, 5]]) {
     fillEllipse(cx - r, cy - r * 0.6, cx + r, cy + r * 0.6, [FOAM[0], FOAM[1], FOAM[2], 230]);
   }
 
-  // milk stream: a tapered ribbon arcing from the pitcher spout into the heart
-  const left = bezier([744, 464], [740, 540], [738, 600], [736, 644]);
-  const right = bezier([736, 644], [752, 598], [766, 532], [780, 460]);
+  // milk stream: a thick ribbon arcing from the pitcher spout down
+  // onto the heart's small lobe, so pour and heart read as one action
+  const left = bezier([736, 470], [722, 548], [708, 600], [704, 642]);
+  const right = bezier([734, 642], [740, 592], [756, 530], [772, 466]);
   poly(left.concat(right), rgba([255, 252, 244]));
-  line(bezier([758, 464], [752, 540], [748, 600], [744, 640]),
-    rgba([255, 255, 255]), 8);
-  // splash ripples where the milk lands
-  for (const [rx, ry, a] of [[40, 13, 150], [64, 21, 90]]) {
-    arc(742 - rx, 646 - ry, 742 + rx, 646 + ry, 15, 345, [255, 248, 230, a], 6);
+  line(bezier([752, 470], [740, 544], [728, 598], [722, 638]),
+    rgba([255, 255, 255]), 11);
+  line(bezier([736, 478], [723, 550], [710, 600], [706, 638]),
+    [232, 214, 188, 160], 5);
+  // splash pool + ripples where the milk lands on the heart
+  fillEllipse(692, 634, 748, 654, rgba([255, 252, 244]));
+  for (const [rx, ry, a] of [[46, 15, 190], [72, 24, 120]]) {
+    arc(720 - rx, 644 - ry, 720 + rx, 644 + ry, 15, 345,
+      [255, 248, 230, a], 6);
   }
-  for (const [cx, cy, r] of [[706, 626, 7], [778, 620, 6], [742, 606, 5]]) {
-    fillEllipse(cx - r, cy - r, cx + r, cy + r, [255, 252, 244, 235]);
+  for (const [cx, cy, r] of [[678, 622, 7], [762, 618, 6], [724, 602, 5]]) {
+    fillEllipse(cx - r, cy - r, cx + r, cy + r, [255, 252, 244, 240]);
   }
 
-  // steam curls rising off the mug
-  for (const [cx, top, a] of [[584, 470, 80], [648, 438, 100], [888, 504, 65]]) {
-    const curl = bezier([cx, 600], [cx - 34, 556], [cx + 34, 516], [cx - 8, top]);
-    line(curl, [255, 250, 240, a], 10);
-    line(curl, [255, 255, 252, a], 6);
+  // steam rising off the mug: soft puffs along S-curves, fuller at
+  // the latte and wispy at the top, readable against wall and owl
+  for (const [cx, top] of [[548, 496], [884, 512]]) {
+    const curl = bezier([cx, 600], [cx - 36, 560], [cx + 36, 522],
+      [cx - 8, top]);
+    for (let i = 0; i < curl.length; i += 3) {
+      const t = i / (curl.length - 1);
+      glow(curl[i][0], curl[i][1], 30 - 12 * t, [255, 250, 240],
+        88 - 40 * t);
+    }
+    // a faint bright thread through the puffs keeps the curl shape
+    line(curl, [255, 252, 246, 105], 6);
   }
 }
 
@@ -616,19 +663,24 @@ function drawPitcherAndWing() {
   for (let i = 0; i < 3; i++) {
     line(bezier([632 + i * 46, 566 - i * 26], [692 + i * 42, 518 - i * 24],
       [744 + i * 36, 488 - i * 20], [786 + i * 24, 468 - i * 14]),
-      [OWL_DD[0], OWL_DD[1], OWL_DD[2], 150], 6);
+      [OWL_DD[0], OWL_DD[1], OWL_DD[2], 95], 5);
   }
 
   // Steel pitcher, designed upright then tipped 38 degrees toward the mug
   // by rotating every shape's points around its center (spout side down).
   const cx = 828, cy = 410;
   const tip = (points) => rotate(points, cx, cy, -38);
-  const tBlob = (points, fill) => fillPoly(tip(smoothClosed(points)), fill);
+  const tBlob = (points, fill, outline = null, width = 1) => {
+    const pts = tip(smoothClosed(points));
+    fillPoly(pts, fill);
+    if (outline) strokePath(pts, width, outline, true);
+  };
   const tEllipse = (x0, y0, x1, y1, fill) =>
     fillPoly(tip(arcPoints(x0, y0, x1, y1, 0, 360)), fill);
 
   tBlob([[cx - 74, cy - 66], [cx + 74, cy - 66], [cx + 58, cy + 78],
-    [cx - 58, cy + 78]], rgba(STEEL));
+    [cx - 58, cy + 78]], rgba(STEEL),
+    [STEEL_D[0], STEEL_D[1], STEEL_D[2], 180], 5);
   tBlob([[cx - 74, cy - 66], [cx - 30, cy - 66], [cx - 36, cy + 78],
     [cx - 58, cy + 78]], [214, 224, 232, 160]);          // highlight
   tBlob([[cx + 34, cy - 66], [cx + 74, cy - 66], [cx + 58, cy + 78],
@@ -641,12 +693,14 @@ function drawPitcherAndWing() {
   strokePath(tip(arcPoints(cx + 52, cy - 52, cx + 128, cy + 52, -80, 85)),
     17, rgba(STEEL_D), false);
 
-  // wing-tip feathers wrapped over the pitcher handle
-  for (const [fx, fy] of [[874, 392], [896, 418], [904, 448]]) {
-    blob([[fx - 34, fy - 14], [fx + 18, fy - 22], [fx + 30, fy + 8],
-      [fx - 16, fy + 22]], rgba(OWL_D));
-    line([[fx - 24, fy], [fx + 20, fy - 4]],
-      [OWL_DD[0], OWL_DD[1], OWL_DD[2], 170], 5);
+  // wing tip tucked under the pitcher's lower-left edge, joining the
+  // reaching wing to the pitcher -- a grip, not a mitten on the front
+  blob([[748, 476], [800, 448], [842, 470], [828, 504], [772, 512],
+    [748, 500]], rgba([128, 80, 48]));
+  for (let i = 0; i < 3; i++) {
+    line(bezier([766 + i * 24, 498 - i * 9], [788 + i * 22, 482 - i * 9],
+      [810 + i * 18, 474 - i * 7], [828 + i * 8, 474 - i * 5]),
+      [OWL_DD[0], OWL_DD[1], OWL_DD[2], 130], 5);
   }
 }
 
